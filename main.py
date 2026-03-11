@@ -3175,46 +3175,55 @@ def check_inactivity(db: Session):
     """Verifica prospectos nuevos sin gestión por más de 4 horas"""
     limite = datetime.now() - timedelta(hours=4)
     
-    # Prospectos nuevos creados antes del limite
+    # Subconsulta para identificar prospectos que ya tienen alerta reciente (últimas 24h)
+    limite_alerta = datetime.now() - timedelta(hours=24)
+    alertas_recientes_subq = db.query(models.Notificacion.prospecto_id).filter(
+        models.Notificacion.tipo == "inactividad",
+        models.Notificacion.fecha_creacion >= limite_alerta
+    )
+
+    # Prospectos nuevos creados antes del limite y sin alerta reciente
     prospectos_inactivos = db.query(models.Prospecto).filter(
         models.Prospecto.estado == EstadoProspecto.NUEVO.value,
-        models.Prospecto.fecha_registro <= limite
+        models.Prospecto.fecha_registro <= limite,
+        ~models.Prospecto.id.in_(alertas_recientes_subq)
     ).all()
     
+    if not prospectos_inactivos:
+        return 0
+
+    # Pre-cargar admins/supervisores por si hay prospectos sin agente asignado
+    admins_ids = None
+
     count = 0
     for p in prospectos_inactivos:
-        # Verificar si ya tiene alerta de inactividad reciente (últimas 24h)
-        existe_alerta = db.query(models.Notificacion).filter(
-            models.Notificacion.prospecto_id == p.id,
-            models.Notificacion.tipo == "inactividad",
-            models.Notificacion.fecha_creacion >= datetime.now() - timedelta(hours=24)
-        ).first()
-        
-        if not existe_alerta:
-            # Buscar supervisor/admin para notificar (o al agente si está asignado, aunque nuevos suelen estar sin asignar)
-            # Si tiene agente, notificamos al agente. Si no, a todos los admins/supervisores.
-            destinatarios = []
-            if p.agente_asignado_id:
-                destinatarios.append(p.agente_asignado_id)
-            else:
-                # Notificar a admins/supervisores
-                admins = db.query(models.Usuario).filter(
+        # Buscar supervisor/admin para notificar (o al agente si está asignado, aunque nuevos suelen estar sin asignar)
+        # Si tiene agente, notificamos al agente. Si no, a todos los admins/supervisores.
+        destinatarios = []
+        if p.agente_asignado_id:
+            destinatarios.append(p.agente_asignado_id)
+        else:
+            # Notificar a admins/supervisores
+            if admins_ids is None:
+                admins = db.query(models.Usuario.id).filter(
                     models.Usuario.tipo_usuario.in_([TipoUsuario.ADMINISTRADOR.value, TipoUsuario.SUPERVISOR.value])
                 ).all()
-                destinatarios = [u.id for u in admins]
-            
-            for uid in destinatarios:
-                notificacion = models.Notificacion(
-                    usuario_id=uid,
-                    prospecto_id=p.id,
-                    tipo="inactividad",
-                    mensaje=f"⚠️ Prospecto inactivo > 4h: {p.nombre} {p.apellido or ''}",
-                    email_enviado=False
-                )
-                db.add(notificacion)
-                count += 1
+                admins_ids = [a.id for a in admins]
+            destinatarios = admins_ids
+
+        for uid in destinatarios:
+            notificacion = models.Notificacion(
+                usuario_id=uid,
+                prospecto_id=p.id,
+                tipo="inactividad",
+                mensaje=f"⚠️ Prospecto inactivo > 4h: {p.nombre} {p.apellido or ''}",
+                email_enviado=False
+            )
+            db.add(notificacion)
+            count += 1
     
-    db.commit()
+    if count > 0:
+        db.commit()
     return count
 
 @app.get("/api/notificaciones/check-inactivity")
