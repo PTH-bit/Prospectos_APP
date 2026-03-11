@@ -3182,6 +3182,7 @@ def check_inactivity(db: Session):
     ).all()
     
     count = 0
+    admin_ids = None
     for p in prospectos_inactivos:
         # Verificar si ya tiene alerta de inactividad reciente (últimas 24h)
         existe_alerta = db.query(models.Notificacion).filter(
@@ -3198,10 +3199,12 @@ def check_inactivity(db: Session):
                 destinatarios.append(p.agente_asignado_id)
             else:
                 # Notificar a admins/supervisores
-                admins = db.query(models.Usuario).filter(
-                    models.Usuario.tipo_usuario.in_([TipoUsuario.ADMINISTRADOR.value, TipoUsuario.SUPERVISOR.value])
-                ).all()
-                destinatarios = [u.id for u in admins]
+                if admin_ids is None:
+                    admins = db.query(models.Usuario).filter(
+                        models.Usuario.tipo_usuario.in_([TipoUsuario.ADMINISTRADOR.value, TipoUsuario.SUPERVISOR.value])
+                    ).all()
+                    admin_ids = [u.id for u in admins]
+                destinatarios = admin_ids
             
             for uid in destinatarios:
                 notificacion = models.Notificacion(
