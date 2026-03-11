@@ -452,6 +452,36 @@ def importar_prospectos_desde_excel(archivo_path: str, db: Session) -> Dict:
         usuarios_db = db.query(Usuario).all()
         usuarios_map = {u.username: u.id for u in usuarios_db if u.username}
 
+        # ✅ NUEVO: Extraer teléfonos únicos del Excel para evitar N+1
+        telefonos_excel = [limpiar_telefono(t) for t in df['telefono'].dropna() if limpiar_telefono(t)]
+        telefonos_excel = list(set(telefonos_excel))
+
+        # Pre-cargar solo los Prospectos existentes que coincidan con los teléfonos del Excel
+        prospectos_existentes = []
+        if telefonos_excel:
+            prospectos_existentes = db.query(Prospecto.telefono, Prospecto.id, Prospecto.id_cliente).filter(
+                Prospecto.telefono.in_(telefonos_excel)
+            ).all()
+        map_telefonos_existentes = {p.telefono: {'id': p.id, 'id_cliente': p.id_cliente} for p in prospectos_existentes if p.telefono}
+
+        # ✅ NUEVO: Pre-cargar IDs de solicitud existentes del Excel
+        solicitudes_excel = []
+        if 'id_solicitud' in df.columns:
+            solicitudes_excel = [str(s).strip() for s in df['id_solicitud'].dropna() if str(s).strip()]
+            solicitudes_excel = list(set(solicitudes_excel))
+
+        solicitudes_existentes = set()
+        if solicitudes_excel:
+            solicitudes_db = db.query(Prospecto.id_solicitud).filter(
+                Prospecto.id_solicitud.in_(solicitudes_excel)
+            ).all()
+            solicitudes_existentes = {p.id_solicitud for p in solicitudes_db if p.id_solicitud}
+
+        # Variables para inserción en bloque
+        prospectos_a_crear = []
+        destinos_nuevos_map = {}
+        medios_nuevos_map = {}
+
         # Procesar cada fila
         for index, row in df.iterrows():
             fila_num = index + 2  # +2 porque Excel empieza en 1 y tiene encabezado
@@ -483,13 +513,11 @@ def importar_prospectos_desde_excel(archivo_path: str, db: Session) -> Dict:
                 else:
                     indicativo_telefono = str(indicativo_telefono).strip()
                 
-                # Verificar si existe un prospecto con este teléfono
-                prospecto_existente = db.query(Prospecto).filter(
-                    Prospecto.telefono == telefono
-                ).first()
+                # Verificar si existe un prospecto con este teléfono usando mapa pre-cargado
+                prospecto_existente_data = map_telefonos_existentes.get(telefono)
                 
-                es_recurrente = prospecto_existente is not None
-                prospecto_original_id = prospecto_existente.id if es_recurrente else None
+                es_recurrente = prospecto_existente_data is not None
+                prospecto_original_id = prospecto_existente_data['id'] if es_recurrente else None
                 
                 # Campos opcionales - ✅ NORMALIZAR A MAYÚSCULAS
                 nombre = row.get('nombre')
@@ -569,17 +597,28 @@ def importar_prospectos_desde_excel(archivo_path: str, db: Session) -> Dict:
                             destino_nombre = destino_similar.nombre  # Usar nombre estandarizado
                             print(f"   ≈ Destino similar encontrado: '{destino_texto}' → '{destino_similar.nombre}' ({similitud*100:.0f}% similar)")
                         else:
-                            # 3. Crear nuevo destino
-                            nuevo_destino = Destino(
-                                nombre=destino_nombre,
-                                pais=None,  # Se puede agregar manualmente después
-                                continente=None,
-                                activo=1
-                            )
-                            db.add(nuevo_destino)
-                            db.flush()  # Para obtener el ID
-                            destino_id = nuevo_destino.id
-                            print(f"   + Nuevo destino creado: {destino_nombre}")
+                            # 3. Crear nuevo destino (si no se ha creado en esta iteración)
+                            if destino_nombre in destinos_nuevos_map:
+                                destino_id = destinos_nuevos_map[destino_nombre]
+                            else:
+                                nuevo_destino = Destino(
+                                    nombre=destino_nombre,
+                                    pais=None,
+                                    continente=None,
+                                    activo=1
+                                )
+                                try:
+                                    db.begin_nested() # SAVEPOINT
+                                    db.add(nuevo_destino)
+                                    db.flush()  # Necesitamos el ID para el prospecto actual
+                                    db.commit() # Release savepoint
+                                except Exception as e:
+                                    db.rollback() # Rollback to savepoint
+                                    raise e
+                                destino_id = nuevo_destino.id
+                                destinos_nuevos_map[destino_nombre] = destino_id
+                                destinos_activos.append(nuevo_destino) # Add to list for future lookups
+                                print(f"   + Nuevo destino creado: {destino_nombre}")
                 
                 # Fechas
                 fecha_ida = parsear_fecha(row.get('fecha_ida'))
@@ -615,13 +654,21 @@ def importar_prospectos_desde_excel(archivo_path: str, db: Session) -> Dict:
                         medio_ingreso_id = medios_map[medio_ingreso_nombre]
                     else:
                         # Crear medio de ingreso si no existe
-                        nuevo_medio = MedioIngreso(nombre=medio_ingreso_nombre)
-                        db.add(nuevo_medio)
-                        db.commit()
-                        db.refresh(nuevo_medio)
-                        medio_ingreso_id = nuevo_medio.id
-                        # Actualizar mapa
-                        medios_map[medio_ingreso_nombre] = medio_ingreso_id
+                        if medio_ingreso_nombre in medios_nuevos_map:
+                            medio_ingreso_id = medios_nuevos_map[medio_ingreso_nombre]
+                        else:
+                            nuevo_medio = MedioIngreso(nombre=medio_ingreso_nombre)
+                            try:
+                                db.begin_nested() # SAVEPOINT
+                                db.add(nuevo_medio)
+                                db.flush() # ID para asignar
+                                db.commit() # Release savepoint
+                            except Exception as e:
+                                db.rollback() # Rollback to savepoint
+                                raise e
+                            medio_ingreso_id = nuevo_medio.id
+                            medios_nuevos_map[medio_ingreso_nombre] = medio_ingreso_id
+                            medios_map[medio_ingreso_nombre] = medio_ingreso_id
                 
                 # Estado
                 estado = row.get('estado', 'nuevo')
@@ -704,12 +751,8 @@ def importar_prospectos_desde_excel(archivo_path: str, db: Session) -> Dict:
                 if not pd.isna(id_solicitud_excel):
                     id_solicitud_excel = str(id_solicitud_excel).strip()
                     
-                    # Validar que id_solicitud sea único
-                    solicitud_existente = db.query(Prospecto).filter(
-                        Prospecto.id_solicitud == id_solicitud_excel
-                    ).first()
-                    
-                    if solicitud_existente:
+                    # Validar que id_solicitud sea único usando set pre-cargado
+                    if id_solicitud_excel in solicitudes_existentes:
                         resultado['errores'].append({
                             'fila': fila_num,
                             'error': f'ID Solicitud duplicado: {id_solicitud_excel} (ya existe en el sistema)'
@@ -751,60 +794,77 @@ def importar_prospectos_desde_excel(archivo_path: str, db: Session) -> Dict:
                 # Verificar datos completos
                 nuevo_prospecto.verificar_datos_completos()
                 
-                db.add(nuevo_prospecto)
-                db.commit()
-                db.refresh(nuevo_prospecto)
-                
-                # ✅ Generar IDs si no se proporcionaron en Excel
-                # 1. id_cliente: Reutilizar si es recurrente, sino generar
-                if not nuevo_prospecto.id_cliente:
-                    if es_recurrente and prospecto_existente.id_cliente:
-                        nuevo_prospecto.id_cliente = prospecto_existente.id_cliente
-                    else:
-                        nuevo_prospecto.generar_id_cliente()
-                
-                # 2. id_solicitud: Siempre generar si no se proporcionó
-                if not nuevo_prospecto.id_solicitud:
-                    nuevo_prospecto.generar_id_solicitud()
-                
-                db.commit()
-                
-                # ✅ NUEVO: Si el estado es "ganado", generar ID de cotización
-                if estado == 'ganado':
-                    from models import EstadisticaCotizacion
+                try:
+                    db.begin_nested() # SAVEPOINT
+                    db.add(nuevo_prospecto)
+                    db.flush()
                     
-                    # Crear estadística de cotización
-                    estadistica = EstadisticaCotizacion(
-                        agente_id=agente_asignado_id,
-                        prospecto_id=nuevo_prospecto.id,
-                        fecha_cotizacion=fecha_compra  # Usar fecha_compra para históricos
-                    )
-                    db.add(estadistica)
-                    db.commit()
-                    db.refresh(estadistica)
+                    # ✅ Generar IDs si no se proporcionaron en Excel
+                    # 1. id_cliente: Reutilizar si es recurrente, sino generar
+                    if not nuevo_prospecto.id_cliente:
+                        if es_recurrente and prospecto_existente_data.get('id_cliente'):
+                            nuevo_prospecto.id_cliente = prospecto_existente_data['id_cliente']
+                        else:
+                            nuevo_prospecto.generar_id_cliente()
                     
-                    # Generar ID de cotización
-                    estadistica.generar_id_cotizacion()
-                    db.commit()
+                    # 2. id_solicitud: Siempre generar si no se proporcionó
+                    if not nuevo_prospecto.id_solicitud:
+                        nuevo_prospecto.generar_id_solicitud()
                     
-                    # ✅ NUEVO: Crear notificaciones automáticas de viaje
-                    if fecha_ida:
-                        from main import crear_notificaciones_viaje
-                        crear_notificaciones_viaje(nuevo_prospecto, db)
-                
-                resultado['prospectos_creados'].append(nuevo_prospecto)
-                resultado['exitosos'] += 1
-                
-                if es_recurrente:
-                    resultado['recurrentes'] += 1
+                    db.flush()
+
+                    # ✅ NUEVO: Si el estado es "ganado", generar ID de cotización
+                    if estado == 'ganado':
+                        from models import EstadisticaCotizacion
+
+                        # Crear estadística de cotización
+                        estadistica = EstadisticaCotizacion(
+                            agente_id=agente_asignado_id,
+                            prospecto_id=nuevo_prospecto.id,
+                            fecha_cotizacion=fecha_compra  # Usar fecha_compra para históricos
+                        )
+                        db.add(estadistica)
+                        db.flush()
+
+                        # Generar ID de cotización
+                        estadistica.generar_id_cotizacion()
+                        db.flush()
+
+                        # ✅ NUEVO: Crear notificaciones automáticas de viaje
+                        if fecha_ida:
+                            from main import crear_notificaciones_viaje
+                            crear_notificaciones_viaje(nuevo_prospecto, db)
+
+                    db.commit() # Release savepoint
+
+                    # Update mappings for subsequent rows
+                    map_telefonos_existentes[telefono] = {
+                        'id': nuevo_prospecto.id,
+                        'id_cliente': nuevo_prospecto.id_cliente
+                    }
+                    if id_solicitud_excel:
+                        solicitudes_existentes.add(id_solicitud_excel)
+
+                    resultado['prospectos_creados'].append(nuevo_prospecto)
+                    resultado['exitosos'] += 1
+
+                    if es_recurrente:
+                        resultado['recurrentes'] += 1
+
+                except Exception as e:
+                    db.rollback() # Rollback to savepoint
+                    raise e
                 
             except Exception as e:
-                db.rollback()
+                # El error se maneja sin hacer rollback global
                 resultado['errores'].append({
                     'fila': fila_num,
                     'error': f'Error al procesar: {str(e)}'
                 })
         
+        # Un solo commit final
+        db.commit()
+
     except Exception as e:
         resultado['errores'].append({
             'fila': 0,
