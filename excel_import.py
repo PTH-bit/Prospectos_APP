@@ -443,6 +443,7 @@ def importar_prospectos_desde_excel(archivo_path: str, db: Session) -> Dict:
         
         # Obtener todos los destinos activos una sola vez para mejorar rendimiento
         destinos_activos = db.query(Destino).filter(Destino.activo == 1).all()
+        destinos_map = {d.nombre.upper(): d for d in destinos_activos}
 
         # Pre-cargar Medios de Ingreso para evitar consultas repetitivas (Optimización)
         medios_db = db.query(MedioIngreso).all()
@@ -545,10 +546,8 @@ def importar_prospectos_desde_excel(archivo_path: str, db: Session) -> Dict:
                 if not pd.isna(destino_texto):
                     destino_nombre = str(destino_texto).strip().upper()
                     
-                    # 1. Buscar coincidencia exacta
-                    destino_obj = db.query(Destino).filter(
-                        Destino.nombre == destino_nombre
-                    ).first()
+                    # 1. Buscar coincidencia exacta en el mapa pre-cargado
+                    destino_obj = destinos_map.get(destino_nombre)
                     
                     if destino_obj:
                         # Destino encontrado exacto
@@ -579,6 +578,11 @@ def importar_prospectos_desde_excel(archivo_path: str, db: Session) -> Dict:
                             db.add(nuevo_destino)
                             db.flush()  # Para obtener el ID
                             destino_id = nuevo_destino.id
+
+                            # Actualizar mapas para las siguientes filas
+                            destinos_map[destino_nombre] = nuevo_destino
+                            destinos_activos.append(nuevo_destino)
+
                             print(f"   + Nuevo destino creado: {destino_nombre}")
                 
                 # Fechas
