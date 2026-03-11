@@ -2120,13 +2120,12 @@ async def buscar_por_id(
             estadisticas = db.query(models.EstadisticaCotizacion).filter(
                 models.EstadisticaCotizacion.id_cotizacion.ilike(f"%{valor_id}%")
             ).all()
-            # Obtener prospectos relacionados
-            for stats in estadisticas:
-                prospecto = db.query(models.Prospecto).filter(
-                    models.Prospecto.id == stats.prospecto_id
-                ).first()
-                if prospecto:
-                    resultados.append(prospecto)
+            # Obtener prospectos relacionados (Optimizado: una sola consulta en lugar de N+1)
+            prospecto_ids = [stats.prospecto_id for stats in estadisticas if stats.prospecto_id is not None]
+            if prospecto_ids:
+                resultados.extend(db.query(models.Prospecto).filter(
+                    models.Prospecto.id.in_(prospecto_ids)
+                ).all())
             tipo_busqueda = f"Cotizaciones con ID: {valor_id}"
             
         elif tipo_id == "documento":
@@ -2134,13 +2133,12 @@ async def buscar_por_id(
             documentos = db.query(models.Documento).filter(
                 models.Documento.id_documento.ilike(f"%{valor_id}%")
             ).all()
-            # Obtener prospectos relacionados
-            for doc in documentos:
-                prospecto = db.query(models.Prospecto).filter(
-                    models.Prospecto.id == doc.prospecto_id
-                ).first()
-                if prospecto:
-                    resultados.append(prospecto)
+            # Obtener prospectos relacionados (Optimizado: una sola consulta en lugar de N+1)
+            prospecto_ids = [doc.prospecto_id for doc in documentos if doc.prospecto_id is not None]
+            if prospecto_ids:
+                resultados.extend(db.query(models.Prospecto).filter(
+                    models.Prospecto.id.in_(prospecto_ids)
+                ).all())
             tipo_busqueda = f"Documentos con ID: {valor_id}"
     
     return templates.TemplateResponse("busqueda_ids.html", {
