@@ -633,22 +633,36 @@
     <style>
         /* Mejorar proporciones de tarjetas de estadísticas */
         .card.hover-up .card-body {
-            padding: 1rem !important;
+            padding: 1.25rem !important;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
         }
 
         .card.hover-up {
-            min-height: 110px;
-            max-height: 130px;
+            min-height: 140px;
+            transition: all 0.3s ease;
+            border-radius: 12px;
         }
 
         .card.hover-up h3 {
-            font-size: 1.75rem;
+            font-size: 1.8rem;
+            margin-top: 0.5rem !important;
+            margin-bottom: 0.25rem !important;
+        }
+
+        .card.hover-up .icon-shape {
+            width: 48px !important;
+            height: 48px !important;
+            line-height: 48px !important;
+            font-size: 1.2rem;
         }
 
         /* Efecto hover mejorado */
         .card.hover-up:hover {
-            transform: translateY(-3px);
-            transition: all 0.2s ease;
+            transform: translateY(-5px);
+            box-shadow: 0 0.5rem 1rem rgba(0,0,0,0.15) !important;
         }
     </style>
     {% endblock %}
