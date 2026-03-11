@@ -3218,7 +3218,7 @@ def check_inactivity(db: Session):
     return count
 
 @app.get("/api/notificaciones/check-inactivity")
-async def api_check_inactivity(
+def api_check_inactivity(
     db: Session = Depends(database.get_db)
 ):
     """Endpoint para activar la verificación manual o por cron"""
