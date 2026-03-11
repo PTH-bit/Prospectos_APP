@@ -108,7 +108,7 @@ def startup():
 
 
 # Función simple para obtener usuario actual
-async def get_current_user(request: Request, db: Session = Depends(database.get_db)):
+def get_current_user(request: Request, db: Session = Depends(database.get_db)):
     try:
         session_token = request.cookies.get("session_token")
         
@@ -126,7 +126,7 @@ async def get_current_user(request: Request, db: Session = Depends(database.get_
         return None
 
 # Verificar si usuario es admin
-async def require_admin(user: models.Usuario = Depends(get_current_user)):
+def require_admin(user: models.Usuario = Depends(get_current_user)):
     if not user or user.tipo_usuario != TipoUsuario.ADMINISTRADOR.value:
         raise HTTPException(status_code=403, detail="No tiene permisos de administrador")
     return user
@@ -229,11 +229,11 @@ def obtener_ruta_upload_por_fecha(fecha: datetime = None) -> str:
 
 # Página de login
 @app.get("/", response_class=HTMLResponse)
-async def login_page(request: Request):
+def login_page(request: Request):
     return templates.TemplateResponse("login.html", {"request": request})
 
 @app.post("/login")
-async def login(
+def login(
     request: Request, 
     username: str = Form(...), 
     password: str = Form(...), 
@@ -268,7 +268,7 @@ async def login(
 
 # Logout
 @app.get("/logout")
-async def logout(request: Request):
+def logout(request: Request):
     session_token = request.cookies.get("session_token")
     if session_token and session_token in active_sessions:
         del active_sessions[session_token]
@@ -281,7 +281,7 @@ async def logout(request: Request):
 # ========== IMPORTACIÓN DE DATOS DESDE EXCEL ==========
 
 @app.get("/importar-datos", response_class=HTMLResponse)
-async def mostrar_importar_datos(
+def mostrar_importar_datos(
     request: Request,
     db: Session = Depends(database.get_db),
     user: models.Usuario = Depends(require_admin)
@@ -294,7 +294,7 @@ async def mostrar_importar_datos(
 
 
 @app.post("/importar-usuarios")
-async def importar_usuarios(
+def importar_usuarios(
     request: Request,
     archivo: UploadFile = File(...),
     db: Session = Depends(database.get_db),
@@ -343,7 +343,7 @@ async def importar_usuarios(
 
 
 @app.post("/importar-prospectos")
-async def importar_prospectos(
+def importar_prospectos(
     request: Request,
     archivo: UploadFile = File(...),
     db: Session = Depends(database.get_db),
@@ -394,7 +394,7 @@ async def importar_prospectos(
 
 
 @app.get("/descargar-plantilla/{tipo}")
-async def descargar_plantilla(
+def descargar_plantilla(
     tipo: str,
     user: models.Usuario = Depends(require_admin)
 ):
@@ -422,7 +422,7 @@ async def descargar_plantilla(
 
 
 @app.post("/importar-clientes")
-async def importar_clientes(
+def importar_clientes(
     request: Request,
     archivo: UploadFile = File(...),
     db: Session = Depends(database.get_db),
@@ -475,7 +475,7 @@ async def importar_clientes(
 # ========== API DE AUTOCOMPLETADO DE DESTINOS ==========
 
 @app.get("/api/destinos/buscar")
-async def buscar_destinos(
+def buscar_destinos(
     q: str = Query(..., min_length=2),
     db: Session = Depends(database.get_db),
     user: models.Usuario = Depends(get_current_user)
@@ -495,7 +495,7 @@ async def buscar_destinos(
 # ========== PANEL DE GESTIÓN DE DESTINOS ==========
 
 @app.get("/destinos", response_class=HTMLResponse)
-async def listar_destinos(
+def listar_destinos(
     request: Request,
     db: Session = Depends(database.get_db),
     user: models.Usuario = Depends(require_admin)
@@ -517,7 +517,7 @@ async def listar_destinos(
 
 
 @app.post("/destinos/crear")
-async def crear_destino(
+def crear_destino(
     request: Request,
     nombre: str = Form(...),
     pais: str = Form(None),
@@ -550,7 +550,7 @@ async def crear_destino(
 
 
 @app.post("/destinos/{destino_id}/editar")
-async def editar_destino(
+def editar_destino(
     destino_id: int,
     nombre: str = Form(...),
     pais: str = Form(None),
@@ -576,7 +576,7 @@ async def editar_destino(
 
 
 @app.post("/destinos/fusionar")
-async def fusionar_destinos(
+def fusionar_destinos(
     destino_principal_id: int = Form(...),
     destino_secundario_id: int = Form(...),
     db: Session = Depends(database.get_db),
@@ -614,7 +614,7 @@ async def fusionar_destinos(
 
 
 @app.post("/destinos/{destino_id}/eliminar")
-async def eliminar_destino(
+def eliminar_destino(
     destino_id: int,
     db: Session = Depends(database.get_db),
     user: models.Usuario = Depends(require_admin)
@@ -644,14 +644,14 @@ async def eliminar_destino(
 
 # Dashboard principal con filtros de fecha - VERSIÓN CORREGIDA
 @app.get("/dashboard", response_class=HTMLResponse)
-async def dashboard(
+def dashboard(
     request: Request,
     periodo: str = Query("mes"),  # dia, semana, mes, año, personalizado
     fecha_inicio: str = Query(None),
     fecha_fin: str = Query(None),
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     
     if not user:
         return RedirectResponse(url="/", status_code=303)
@@ -997,7 +997,7 @@ async def dashboard(
 # ========== GESTIÓN DE PROSPECTOS (ACTUALIZADO) ==========
 
 @app.get("/prospectos", response_class=HTMLResponse)
-async def listar_prospectos(
+def listar_prospectos(
     request: Request,
     destino: str = Query(None),
     telefono: str = Query(None),
@@ -1011,7 +1011,7 @@ async def listar_prospectos(
     limit: int = Query(10, ge=1, le=100),  # ✅ Paginación: Registros por página
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     
     if not user:
         return RedirectResponse(url="/", status_code=303)
@@ -1167,7 +1167,7 @@ async def listar_prospectos(
     })
 
 @app.post("/prospectos")
-async def crear_prospecto(
+def crear_prospecto(
     request: Request,
     telefono: str = Form(...),
     indicativo_telefono: str = Form("57"),
@@ -1190,7 +1190,7 @@ async def crear_prospecto(
     agente_asignado_id: int = Form(None),
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -1443,12 +1443,12 @@ async def crear_prospecto(
 
 
 @app.get("/prospectos/{prospecto_id}/editar")
-async def mostrar_editar_prospecto(
+def mostrar_editar_prospecto(
     request: Request,
     prospecto_id: int,
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -1474,7 +1474,7 @@ async def mostrar_editar_prospecto(
 
 
 @app.post("/prospectos/{prospecto_id}/editar")
-async def editar_prospecto(
+def editar_prospecto(
     request: Request,
     prospecto_id: int,
     telefono: str = Form(...),
@@ -1501,7 +1501,7 @@ async def editar_prospecto(
     origen_solicitud: str = Form(None),  # Nuevo parámetro
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -1609,12 +1609,12 @@ async def editar_prospecto(
         return RedirectResponse(url=redirect_url, status_code=303)
 
 @app.post("/prospectos/{prospecto_id}/eliminar")
-async def eliminar_prospecto(
+def eliminar_prospecto(
     request: Request,
     prospecto_id: int,
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -1659,7 +1659,7 @@ async def eliminar_prospecto(
         return RedirectResponse(url="/prospectos?error=Error al eliminar prospecto", status_code=303)
 
 @app.post("/prospectos/{prospecto_id}/asignar")
-async def asignar_agente(
+def asignar_agente(
     request: Request,
     prospecto_id: int,
     agente_id: int = Form(None),  # ID del agente a asignar (0 para desasignar)
@@ -1679,7 +1679,7 @@ async def asignar_agente(
     pagina: str = Form("1"),  # Para mantener paginación
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user or user.tipo_usuario not in [TipoUsuario.ADMINISTRADOR.value, TipoUsuario.SUPERVISOR.value]:
         raise HTTPException(status_code=403, detail="No tiene permisos para esta acción")
     
@@ -1779,12 +1779,12 @@ async def asignar_agente(
 # ========== GESTIÓN DE INTERACCIONES ==========
 
 @app.get("/prospectos/{prospecto_id}/seguimiento")
-async def ver_seguimiento(
+def ver_seguimiento(
     request: Request,
     prospecto_id: int,
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -1805,7 +1805,7 @@ async def ver_seguimiento(
     })
 
 @app.post("/prospectos/{prospecto_id}/interaccion")
-async def registrar_interaccion(
+def registrar_interaccion(
     request: Request,
     prospecto_id: int,
     descripcion: str = Form(...),
@@ -1814,7 +1814,7 @@ async def registrar_interaccion(
     fecha_proximo_contacto: str = Form(None),
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -1957,7 +1957,7 @@ async def registrar_interaccion(
 # ========== GESTIÓN DE DOCUMENTOS ==========
 
 @app.post("/prospectos/{prospecto_id}/documento")
-async def subir_documento(
+def subir_documento(
     request: Request,
     prospecto_id: int,
     archivo: UploadFile = File(...),
@@ -1965,7 +1965,7 @@ async def subir_documento(
     descripcion: str = Form(None),
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -2085,13 +2085,13 @@ async def subir_documento(
 
 # ✅ NUEVO ENDPOINT: Búsqueda por ID
 @app.get("/busqueda_ids", response_class=HTMLResponse)
-async def buscar_por_id(
+def buscar_por_id(
     request: Request,
     tipo_id: str = Query("cliente"),  # cliente, solicitud, cotizacion, documento
     valor_id: str = Query(None),
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -2158,7 +2158,7 @@ async def buscar_por_id(
 # ========== GESTIÓN DE USUARIOS (SOLO ADMIN) ==========
 
 @app.get("/usuarios", response_class=HTMLResponse)
-async def listar_usuarios(
+def listar_usuarios(
     request: Request,
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
@@ -2201,7 +2201,7 @@ async def listar_usuarios(
     })
 
 @app.post("/usuarios")
-async def crear_usuario(
+def crear_usuario(
     request: Request,
     username: str = Form(...),
     email: str = Form(...),
@@ -2238,7 +2238,7 @@ async def crear_usuario(
         return RedirectResponse(url="/usuarios?error=Error al crear usuario", status_code=303)
 
 @app.post("/usuarios/{usuario_id}/editar")
-async def editar_usuario(
+def editar_usuario(
     request: Request,
     usuario_id: int,
     username: str = Form(...),
@@ -2280,7 +2280,7 @@ async def editar_usuario(
         return RedirectResponse(url="/usuarios?error=Error al actualizar usuario", status_code=303)
 
 @app.post("/usuarios/{usuario_id}/eliminar")
-async def eliminar_usuario(
+def eliminar_usuario(
     request: Request,
     usuario_id: int,
     db: Session = Depends(database.get_db),
@@ -2306,7 +2306,7 @@ async def eliminar_usuario(
         return RedirectResponse(url="/usuarios?error=Error al eliminar usuario", status_code=303)
 
 @app.post("/usuarios/{usuario_id}/desactivar")
-async def desactivar_usuario(
+def desactivar_usuario(
     request: Request,
     usuario_id: int,
     db: Session = Depends(database.get_db),
@@ -2364,7 +2364,7 @@ async def desactivar_usuario(
         return RedirectResponse(url="/usuarios?error=Error al desactivar usuario", status_code=303)
 
 @app.post("/usuarios/{usuario_id}/reactivar")
-async def reactivar_usuario(
+def reactivar_usuario(
     request: Request,
     usuario_id: int,
     email: str = Form(...),
@@ -2406,7 +2406,7 @@ async def reactivar_usuario(
 # ========== HISTORIAL DE PROSPECTOS CERRADOS ==========
 
 @app.get("/prospectos/cerrados", response_class=HTMLResponse)
-async def listar_prospectos_cerrados(
+def listar_prospectos_cerrados(
     request: Request,
     fecha_registro_desde: str = Query(None),
     fecha_registro_hasta: str = Query(None),
@@ -2418,7 +2418,7 @@ async def listar_prospectos_cerrados(
     limit: int = Query(10, ge=1, le=100),
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     
     if not user:
         return RedirectResponse(url="/", status_code=303)
@@ -2525,12 +2525,12 @@ async def listar_prospectos_cerrados(
     })
 
 @app.post("/prospectos/{prospecto_id}/reactivar")
-async def reactivar_prospecto(
+def reactivar_prospecto(
     request: Request,
     prospecto_id: int,
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -2571,8 +2571,8 @@ async def reactivar_prospecto(
 
 # Endpoint para verificar autenticación
 @app.get("/check-auth")
-async def check_auth(request: Request, db: Session = Depends(database.get_db)):
-    user = await get_current_user(request, db)
+def check_auth(request: Request, db: Session = Depends(database.get_db)):
+    user = get_current_user(request, db)
     if user:
         return {
             "authenticated": True, 
@@ -2588,7 +2588,7 @@ async def check_auth(request: Request, db: Session = Depends(database.get_db)):
 
 #Exportar a Excel
 @app.get("/prospectos/exportar/excel")
-async def exportar_prospectos_excel(
+def exportar_prospectos_excel(
     request: Request,
     db: Session = Depends(database.get_db),
     user: models.Usuario = Depends(get_current_user)
@@ -2637,14 +2637,14 @@ async def exportar_prospectos_excel(
 
 # ✅ PANEL DE HISTORIAL DE CLIENTE MEJORADO
 @app.get("/clientes/historial", response_class=HTMLResponse)
-async def historial_cliente(
+def historial_cliente(
     request: Request,
     busqueda: str = Query(None),
     telefono: str = Query(None),
     fecha_busqueda: str = Query(None),
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -2707,7 +2707,7 @@ async def historial_cliente(
 
 # ✅ ACTUALIZAR INFORMACIÓN DE VIAJE
 @app.post("/prospectos/{prospecto_id}/actualizar-viaje")
-async def actualizar_viaje(
+def actualizar_viaje(
     request: Request,
     prospecto_id: int,
     nombre: str = Form(None),  
@@ -2728,7 +2728,7 @@ async def actualizar_viaje(
     numero_identificacion: str = Form(None),
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -2803,7 +2803,7 @@ async def actualizar_viaje(
 
 # Endpoint de salud
 @app.get("/health")
-async def health_check(db: Session = Depends(database.get_db)):
+def health_check(db: Session = Depends(database.get_db)):
     try:
         user_count = db.query(models.Usuario).count()
         prospecto_count = db.query(models.Prospecto).count()
@@ -2823,7 +2823,7 @@ async def health_check(db: Session = Depends(database.get_db)):
 # ========== FILTROS DESDE DASHBOARD ==========
 # ✅ NUEVO: FILTRO POR DATOS COMPLETOS/SIN DATOS
 @app.get("/prospectos/filtro", response_class=HTMLResponse)
-async def prospectos_filtro_dashboard(
+def prospectos_filtro_dashboard(
     request: Request,
     tipo_filtro: str = Query(...),  # estado, asignacion, destino, ventas, datos, total
     valor_filtro: str = Query(...),  # valor del filtro
@@ -2835,7 +2835,7 @@ async def prospectos_filtro_dashboard(
     agente_asignado_id: str = Query(None), # ✅ Nuevo filtro por agente
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -2983,7 +2983,7 @@ async def prospectos_filtro_dashboard(
 
 # ✅ ENDPOINT PARA AUTOCOMPLETADO DE DESTINOS
 @app.get("/api/destinos/sugerencias")
-async def sugerencias_destinos(
+def sugerencias_destinos(
     q: str = Query("", min_length=2),
     limit: int = Query(10),
     db: Session = Depends(database.get_db)
@@ -3017,7 +3017,7 @@ async def sugerencias_destinos(
 
 # ✅ ENDPOINT PARA NORMALIZAR DESTINOS EXISTENTES
 @app.post("/api/destinos/normalizar")
-async def normalizar_destinos(
+def normalizar_destinos(
     destino_original: str = Form(...),
     destino_normalizado: str = Form(...),
     aplicar_a_todos: bool = Form(False),
@@ -3077,7 +3077,7 @@ async def normalizar_destinos(
 # ========== ESTADÍSTICAS AVANZADAS ==========
 
 @app.get("/estadisticas/cotizaciones", response_class=HTMLResponse)
-async def estadisticas_cotizaciones(
+def estadisticas_cotizaciones(
     request: Request,
     periodo: str = Query("mes"),  # dia, semana, mes, año, personalizado
     fecha_inicio: str = Query(None),
@@ -3085,7 +3085,7 @@ async def estadisticas_cotizaciones(
     agente_id: str = Query(None),
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -3218,7 +3218,7 @@ def check_inactivity(db: Session):
     return count
 
 @app.get("/api/notificaciones/check-inactivity")
-async def api_check_inactivity(
+def api_check_inactivity(
     db: Session = Depends(database.get_db)
 ):
     """Endpoint para activar la verificación manual o por cron"""
@@ -3229,7 +3229,7 @@ async def api_check_inactivity(
         return {"status": "error", "message": str(e)}
 
 @app.get("/notificaciones", response_class=HTMLResponse)
-async def ver_notificaciones(
+def ver_notificaciones(
     request: Request,
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
@@ -3240,7 +3240,7 @@ async def ver_notificaciones(
     fecha_fin: str = Query(None),  # NUEVO
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -3380,7 +3380,7 @@ async def ver_notificaciones(
     })
 
 @app.post("/notificaciones/{notificacion_id}/leer")
-async def marcar_notificacion_leida(
+def marcar_notificacion_leida(
     notificacion_id: int,
     db: Session = Depends(database.get_db),
     request: Request = None 
@@ -3395,12 +3395,12 @@ async def marcar_notificacion_leida(
 # ========== API DE NOTIFICACIONES PUSH ==========
 
 @app.get("/api/notificaciones/pendientes")
-async def obtener_notificaciones_pendientes(
+def obtener_notificaciones_pendientes(
     request: Request,
     db: Session = Depends(database.get_db)
 ):
     """Devuelve notificaciones vencidas y no leídas para el usuario actual"""
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return JSONResponse(content={"notificaciones": []})
     
@@ -3436,13 +3436,13 @@ async def obtener_notificaciones_pendientes(
 # ========== ENDPOINTS PARA NOTIFICACIONES MANUALES ==========
 
 @app.get("/api/buscar-prospecto-por-id")
-async def buscar_prospecto_por_id(
+def buscar_prospecto_por_id(
     id: str = Query(...),
     db: Session = Depends(database.get_db),
     request: Request = None
 ):
     """Busca un prospecto por ID de Cliente o ID de Cotización"""
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return JSONResponse(content={"success": False, "error": "No autenticado"})
     
@@ -3509,14 +3509,14 @@ async def buscar_prospecto_por_id(
 
 
 @app.post("/notificaciones/crear")
-async def crear_notificacion_manual(
+def crear_notificacion_manual(
     request: Request,
     mensaje: str = Form(...),
     fecha_programada: str = Form(...),
     prospecto_id: int = Form(None),
     db: Session = Depends(database.get_db)
 ):
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     if not user:
         return RedirectResponse(url="/", status_code=303)
     
@@ -3882,7 +3882,7 @@ def generar_excel_interacciones(interacciones, prospecto, filename="interaccione
 # ========== ENDPOINTS DE EXPORTACIÓN ==========
 
 @app.get("/exportar/prospectos")
-async def exportar_prospectos(
+def exportar_prospectos(
     request: Request,
     destino: str = Query(None),
     telefono: str = Query(None),
@@ -3895,7 +3895,7 @@ async def exportar_prospectos(
     db: Session = Depends(database.get_db)
 ):
     """Exporta prospectos a Excel con filtros aplicados"""
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     
     if not user:
         return RedirectResponse(url="/", status_code=303)
@@ -3991,7 +3991,7 @@ async def exportar_prospectos(
 
 
 @app.get("/exportar/dashboard")
-async def exportar_dashboard(
+def exportar_dashboard(
     request: Request,
     periodo: str = Query("mes"),
     fecha_inicio: str = Query(None),
@@ -4168,13 +4168,13 @@ async def exportar_dashboard(
 
 
 @app.get("/exportar/interacciones/{prospecto_id}")
-async def exportar_interacciones(
+def exportar_interacciones(
     prospecto_id: int,
     request: Request,
     db: Session = Depends(database.get_db)
 ):
     """Exporta historial de interacciones de un prospecto"""
-    user = await get_current_user(request, db)
+    user = get_current_user(request, db)
     
     if not user:
         return RedirectResponse(url="/", status_code=303)
@@ -4222,7 +4222,7 @@ async def exportar_interacciones(
 
 
 @app.get("/exportar/clientes-ganados")
-async def exportar_clientes_ganados(
+def exportar_clientes_ganados(
     request: Request,
     fecha_inicio: str = Query(None),
     fecha_fin: str = Query(None),
@@ -4342,7 +4342,7 @@ def generar_excel_usuarios(usuarios, filename="usuarios_export.xlsx"):
 
 
 @app.get("/exportar/usuarios")
-async def exportar_usuarios(
+def exportar_usuarios(
     request: Request,
     db: Session = Depends(database.get_db),
     user: models.Usuario = Depends(require_admin)
