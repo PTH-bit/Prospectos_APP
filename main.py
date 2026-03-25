@@ -2135,12 +2135,12 @@ async def buscar_por_id(
                 models.Documento.id_documento.ilike(f"%{valor_id}%")
             ).all()
             # Obtener prospectos relacionados
-            for doc in documentos:
-                prospecto = db.query(models.Prospecto).filter(
-                    models.Prospecto.id == doc.prospecto_id
-                ).first()
-                if prospecto:
-                    resultados.append(prospecto)
+            prospectos_ids = [doc.prospecto_id for doc in documentos if doc.prospecto_id is not None]
+            if prospectos_ids:
+                prospectos = db.query(models.Prospecto).filter(
+                    models.Prospecto.id.in_(prospectos_ids)
+                ).all()
+                resultados.extend(prospectos)
             tipo_busqueda = f"Documentos con ID: {valor_id}"
     
     return templates.TemplateResponse("busqueda_ids.html", {
