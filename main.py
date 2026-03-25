@@ -4279,15 +4279,22 @@ async def exportar_clientes_ganados(
         raise HTTPException(status_code=500, detail="Error al exportar clientes ganados")
 
 
-def generar_excel_usuarios(usuarios, filename="usuarios_export.xlsx"):
+def generar_excel_usuarios(usuarios, filename="usuarios_export.xlsx", prospectos_counts=None):
     """
     Genera archivo Excel con lista de usuarios del sistema
     """
+    if prospectos_counts is None:
+        prospectos_counts = {}
+
     try:
         data = []
         for u in usuarios:
-            # Contar prospectos asignados
-            prospectos_count = len([p for p in u.prospectos if p.fecha_eliminacion is None]) if hasattr(u, 'prospectos') else 0
+            # Contar prospectos asignados usando el diccionario precalculado si está disponible
+            # para evitar N+1 queries. De lo contrario se usa la relación.
+            if u.id in prospectos_counts:
+                prospectos_count = prospectos_counts[u.id]
+            else:
+                prospectos_count = len([p for p in u.prospectos if p.fecha_eliminacion is None]) if hasattr(u, 'prospectos') else 0
             
             data.append({
                 'ID': u.id,
@@ -4349,11 +4356,28 @@ async def exportar_usuarios(
 ):
     """Exporta lista de usuarios a Excel (solo admins)"""
     try:
-        # Obtener todos los usuarios
-        usuarios = db.query(models.Usuario).order_by(models.Usuario.fecha_creacion.desc()).all()
+        # Obtener todos los usuarios con su conteo de prospectos activos
+        usuarios_con_conteo = db.query(
+            models.Usuario,
+            func.count(models.Prospecto.id).label("prospectos_count")
+        ).outerjoin(
+            models.Prospecto,
+            and_(
+                models.Prospecto.agente_asignado_id == models.Usuario.id,
+                models.Prospecto.fecha_eliminacion.is_(None)
+            )
+        ).group_by(
+            models.Usuario.id
+        ).order_by(
+            models.Usuario.fecha_creacion.desc()
+        ).all()
+
+        # Separar en una lista de usuarios y un diccionario de conteos
+        usuarios = [u for u, _ in usuarios_con_conteo]
+        prospectos_counts = {u.id: count for u, count in usuarios_con_conteo}
         
         # Generar Excel
-        excel_file = generar_excel_usuarios(usuarios)
+        excel_file = generar_excel_usuarios(usuarios, prospectos_counts=prospectos_counts)
         
         if not excel_file:
             raise HTTPException(status_code=500, detail="Error generando archivo Excel")
