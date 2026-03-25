@@ -1319,38 +1319,31 @@ async def crear_prospecto(
         apellido_final = apellido
         email_final = correo_electronico
 
-        # Si no se proporcionaron en el formulario, intentar usar del cliente más reciente
-        if not nombre_final and todos_clientes_existentes:
-            for cliente in todos_clientes_existentes:
-                if cliente.nombre:
-                    nombre_final = cliente.nombre
-                    break
-
-        if not apellido_final and todos_clientes_existentes:
-            for cliente in todos_clientes_existentes:
-                if cliente.apellido:
-                    apellido_final = cliente.apellido
-                    break
-
-        if not email_final and todos_clientes_existentes:
-            for cliente in todos_clientes_existentes:
-                if cliente.correo_electronico:
-                    email_final = cliente.correo_electronico
-                    break
-
         # ✅ NUEVO: Copiar campos adicionales de clientes ganados
         fecha_nacimiento_final = None
         numero_identificacion_final = None
         direccion_final = None
         
+        # Si no se proporcionaron en el formulario, intentar usar del cliente más reciente
         if todos_clientes_existentes:
             for cliente in todos_clientes_existentes:
-                if cliente.fecha_nacimiento and not fecha_nacimiento_final:
+                if not nombre_final and cliente.nombre:
+                    nombre_final = cliente.nombre
+                if not apellido_final and cliente.apellido:
+                    apellido_final = cliente.apellido
+                if not email_final and cliente.correo_electronico:
+                    email_final = cliente.correo_electronico
+                if not fecha_nacimiento_final and cliente.fecha_nacimiento:
                     fecha_nacimiento_final = cliente.fecha_nacimiento
-                if cliente.numero_identificacion and not numero_identificacion_final:
+                if not numero_identificacion_final and cliente.numero_identificacion:
                     numero_identificacion_final = cliente.numero_identificacion
-                if cliente.direccion and not direccion_final:
+                if not direccion_final and cliente.direccion:
                     direccion_final = cliente.direccion
+
+                # Si ya tenemos todos los datos, podemos dejar de buscar
+                if (nombre_final and apellido_final and email_final and
+                    fecha_nacimiento_final and numero_identificacion_final and direccion_final):
+                    break
 
         # ✅ CREAR NUEVO PROSPECTO CON INDICATIVOS Y DATOS MEJORADOS
         fecha_ida_date = normalizar_fecha_input(fecha_ida)
