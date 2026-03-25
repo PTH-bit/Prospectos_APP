@@ -4116,25 +4116,46 @@ async def exportar_dashboard(
             models.Usuario.activo == 1
         ).all()
         
+        agentes_ids = [agente.id for agente in agentes]
+
+        # Pre-compute total_agente
+        prospectos_counts = db.query(
+            models.Prospecto.agente_asignado_id,
+            func.count(models.Prospecto.id)
+        ).filter(
+            models.Prospecto.agente_asignado_id.in_(agentes_ids),
+            models.Prospecto.fecha_registro >= fecha_inicio_dt,
+            models.Prospecto.fecha_registro <= fecha_fin_dt
+        ).group_by(models.Prospecto.agente_asignado_id).all()
+        prospectos_dict = {agente_id: count for agente_id, count in prospectos_counts}
+
+        # Pre-compute ganados_agente
+        ganados_counts = db.query(
+            models.HistorialEstado.usuario_id,
+            func.count(models.HistorialEstado.id)
+        ).filter(
+            models.HistorialEstado.usuario_id.in_(agentes_ids),
+            models.HistorialEstado.estado_nuevo == EstadoProspecto.GANADO.value,
+            models.HistorialEstado.fecha_cambio >= fecha_inicio_dt,
+            models.HistorialEstado.fecha_cambio <= fecha_fin_dt
+        ).group_by(models.HistorialEstado.usuario_id).all()
+        ganados_dict = {usuario_id: count for usuario_id, count in ganados_counts}
+
+        # Pre-compute cotizados_agente
+        cotizados_counts = db.query(
+            models.EstadisticaCotizacion.agente_id,
+            func.count(models.EstadisticaCotizacion.id)
+        ).filter(
+            models.EstadisticaCotizacion.agente_id.in_(agentes_ids),
+            models.EstadisticaCotizacion.fecha_cotizacion >= fecha_inicio_obj,
+            models.EstadisticaCotizacion.fecha_cotizacion <= fecha_fin_obj
+        ).group_by(models.EstadisticaCotizacion.agente_id).all()
+        cotizados_dict = {agente_id: count for agente_id, count in cotizados_counts}
+
         for agente in agentes:
-            total_agente = db.query(models.Prospecto).filter(
-                models.Prospecto.agente_asignado_id == agente.id,
-                models.Prospecto.fecha_registro >= fecha_inicio_dt,
-                models.Prospecto.fecha_registro <= fecha_fin_dt
-            ).count()
-            
-            ganados_agente = db.query(models.HistorialEstado).filter(
-                models.HistorialEstado.usuario_id == agente.id,
-                models.HistorialEstado.estado_nuevo == EstadoProspecto.GANADO.value,
-                models.HistorialEstado.fecha_cambio >= fecha_inicio_dt,
-                models.HistorialEstado.fecha_cambio <= fecha_fin_dt
-            ).count()
-            
-            cotizados_agente = db.query(models.EstadisticaCotizacion).filter(
-                models.EstadisticaCotizacion.agente_id == agente.id,
-                models.EstadisticaCotizacion.fecha_cotizacion >= fecha_inicio_obj,
-                models.EstadisticaCotizacion.fecha_cotizacion <= fecha_fin_obj
-            ).count()
+            total_agente = prospectos_dict.get(agente.id, 0)
+            ganados_agente = ganados_dict.get(agente.id, 0)
+            cotizados_agente = cotizados_dict.get(agente.id, 0)
             
             conversion_agentes.append({
                 'username': agente.username,
