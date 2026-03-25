@@ -11,7 +11,7 @@ from fastapi import FastAPI, Depends, HTTPException, Request, Form, Query, Uploa
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 import pandas as pd
 
 # Imports de módulos locales de la aplicación
@@ -3407,7 +3407,9 @@ async def obtener_notificaciones_pendientes(
     ahora = datetime.now()
     
     # Buscar notificaciones programadas que ya vencieron y no han sido leídas
-    notificaciones = db.query(models.Notificacion).filter(
+    notificaciones = db.query(models.Notificacion).options(
+        joinedload(models.Notificacion.prospecto)
+    ).filter(
         models.Notificacion.usuario_id == user.id,
         models.Notificacion.leida == False,
         models.Notificacion.fecha_programada.isnot(None),
