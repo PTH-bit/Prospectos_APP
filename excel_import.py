@@ -355,16 +355,14 @@ def importar_usuarios_desde_excel(archivo_path: str, db: Session) -> Dict:
                     ).first()
                     
                     if servicio_cliente:
-                        # Buscar prospectos activos asignados a este usuario
-                        prospectos_activos = db.query(Prospecto).filter(
+                        # Reasignar prospectos activos a servicio al cliente y guardar original
+                        db.query(Prospecto).filter(
                             Prospecto.agente_asignado_id == nuevo_usuario.id,
                             Prospecto.estado.in_(['nuevo', 'en_seguimiento', 'cotizado'])
-                        ).all()
-                        
-                        # Reasignar a servicio al cliente y guardar original
-                        for prospecto in prospectos_activos:
-                            prospecto.agente_original_id = nuevo_usuario.id
-                            prospecto.agente_asignado_id = servicio_cliente.id
+                        ).update({
+                            Prospecto.agente_original_id: nuevo_usuario.id,
+                            Prospecto.agente_asignado_id: servicio_cliente.id
+                        }, synchronize_session=False)
                         
                         db.commit()
                 
