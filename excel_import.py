@@ -7,6 +7,8 @@ import pandas as pd
 import re
 import secrets
 import string
+import difflib
+from functools import lru_cache
 from datetime import datetime
 from typing import Dict, List, Tuple
 from sqlalchemy.orm import Session
@@ -105,10 +107,12 @@ def parsear_fecha(fecha_str) -> datetime.date:
     return None
 
 
+@lru_cache(maxsize=10000)
 def calcular_similitud(texto1: str, texto2: str) -> float:
     """
-    Calcula la similitud entre dos textos usando el algoritmo de Levenshtein.
+    Calcula la similitud entre dos textos usando difflib.
     Retorna un valor entre 0 (totalmente diferente) y 1 (idéntico).
+    Optimizado con caché en memoria.
     
     Args:
         texto1: Primer texto a comparar
@@ -127,38 +131,7 @@ def calcular_similitud(texto1: str, texto2: str) -> float:
     if texto1 == texto2:
         return 1.0
     
-    # Algoritmo de Levenshtein simplificado
-    len1, len2 = len(texto1), len(texto2)
-    
-    # Crear matriz de distancias
-    matriz = [[0] * (len2 + 1) for _ in range(len1 + 1)]
-    
-    # Inicializar primera fila y columna
-    for i in range(len1 + 1):
-        matriz[i][0] = i
-    for j in range(len2 + 1):
-        matriz[0][j] = j
-    
-    # Calcular distancias
-    for i in range(1, len1 + 1):
-        for j in range(1, len2 + 1):
-            if texto1[i-1] == texto2[j-1]:
-                costo = 0
-            else:
-                costo = 1
-            
-            matriz[i][j] = min(
-                matriz[i-1][j] + 1,      # Eliminación
-                matriz[i][j-1] + 1,      # Inserción
-                matriz[i-1][j-1] + costo # Sustitución
-            )
-    
-    # Calcular similitud (1 - distancia normalizada)
-    distancia = matriz[len1][len2]
-    max_len = max(len1, len2)
-    similitud = 1 - (distancia / max_len)
-    
-    return similitud
+    return difflib.SequenceMatcher(None, texto1, texto2).ratio()
 
 
 def buscar_destino_similar(nombre: str, db: Session, umbral: float = 0.7, lista_destinos: List[Destino] = None):
@@ -194,6 +167,10 @@ def buscar_destino_similar(nombre: str, db: Session, umbral: float = 0.7, lista_
         if similitud > mejor_similitud and similitud >= umbral:
             mejor_similitud = similitud
             mejor_destino = destino
+
+            # Optimización: si hay coincidencia exacta, no buscar más
+            if similitud == 1.0:
+                break
     
     return mejor_destino, mejor_similitud
 
