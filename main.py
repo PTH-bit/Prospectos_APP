@@ -3031,25 +3031,23 @@ async def normalizar_destinos(
     try:
         if aplicar_a_todos:
             # Actualizar todos los prospectos con este destino
-            prospectos = db.query(models.Prospecto).filter(
+            count = db.query(models.Prospecto).filter(
                 models.Prospecto.destino.ilike(f"%{destino_original}%")
-            ).all()
+            ).update(
+                {models.Prospecto.destino: destino_normalizado},
+                synchronize_session=False
+            )
             
-            for prospecto in prospectos:
-                prospecto.destino = destino_normalizado
-            
-            count = len(prospectos)
             mensaje = f"Se normalizaron {count} prospectos"
         else:
             # Actualizar solo los exactos
-            prospectos = db.query(models.Prospecto).filter(
+            count = db.query(models.Prospecto).filter(
                 models.Prospecto.destino == destino_original
-            ).all()
+            ).update(
+                {models.Prospecto.destino: destino_normalizado},
+                synchronize_session=False
+            )
             
-            for prospecto in prospectos:
-                prospecto.destino = destino_normalizado
-            
-            count = len(prospectos)
             mensaje = f"Se normalizaron {count} prospectos"
         
         db.commit()
