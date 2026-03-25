@@ -2333,21 +2333,21 @@ async def desactivar_usuario(
         if not servicio_cliente:
             return RedirectResponse(url="/usuarios?error=Usuario servicio_cliente no encontrado", status_code=303)
         
-        # Reasignar prospectos activos
-        prospectos_activos = db.query(models.Prospecto).filter(
+        # Reasignar prospectos activos de forma masiva (bulk update)
+        prospectos_reasignados = db.query(models.Prospecto).filter(
             models.Prospecto.agente_asignado_id == usuario_id,
             models.Prospecto.estado.in_([
                 EstadoProspecto.NUEVO.value,
                 EstadoProspecto.EN_SEGUIMIENTO.value,
                 EstadoProspecto.COTIZADO.value
             ])
-        ).all()
-        
-        prospectos_reasignados = 0
-        for prospecto in prospectos_activos:
-            prospecto.agente_original_id = usuario_id
-            prospecto.agente_asignado_id = servicio_cliente.id
-            prospectos_reasignados += 1
+        ).update(
+            {
+                models.Prospecto.agente_original_id: usuario_id,
+                models.Prospecto.agente_asignado_id: servicio_cliente.id
+            },
+            synchronize_session=False
+        )
         
         # Desactivar usuario
         usuario.activo = 0
