@@ -2116,31 +2116,23 @@ async def buscar_por_id(
             tipo_busqueda = f"Solicitudes con ID: {valor_id}"
             
         elif tipo_id == "cotizacion":
-            # Buscar por ID de cotización
-            estadisticas = db.query(models.EstadisticaCotizacion).filter(
+            # Buscar por ID de cotización (Optimizado para evitar N+1 queries)
+            resultados = db.query(models.Prospecto).join(
+                models.EstadisticaCotizacion,
+                models.Prospecto.id == models.EstadisticaCotizacion.prospecto_id
+            ).filter(
                 models.EstadisticaCotizacion.id_cotizacion.ilike(f"%{valor_id}%")
             ).all()
-            # Obtener prospectos relacionados
-            for stats in estadisticas:
-                prospecto = db.query(models.Prospecto).filter(
-                    models.Prospecto.id == stats.prospecto_id
-                ).first()
-                if prospecto:
-                    resultados.append(prospecto)
             tipo_busqueda = f"Cotizaciones con ID: {valor_id}"
             
         elif tipo_id == "documento":
-            # Buscar por ID de documento
-            documentos = db.query(models.Documento).filter(
+            # Buscar por ID de documento (Optimizado para evitar N+1 queries)
+            resultados = db.query(models.Prospecto).join(
+                models.Documento,
+                models.Prospecto.id == models.Documento.prospecto_id
+            ).filter(
                 models.Documento.id_documento.ilike(f"%{valor_id}%")
             ).all()
-            # Obtener prospectos relacionados
-            for doc in documentos:
-                prospecto = db.query(models.Prospecto).filter(
-                    models.Prospecto.id == doc.prospecto_id
-                ).first()
-                if prospecto:
-                    resultados.append(prospecto)
             tipo_busqueda = f"Documentos con ID: {valor_id}"
     
     return templates.TemplateResponse("busqueda_ids.html", {
