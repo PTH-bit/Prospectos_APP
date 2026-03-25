@@ -11,7 +11,7 @@ from fastapi import FastAPI, Depends, HTTPException, Request, Form, Query, Uploa
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 import pandas as pd
 
 # Imports de módulos locales de la aplicación
@@ -2596,11 +2596,17 @@ async def exportar_prospectos_excel(
     try:
         # Obtener prospectos según permisos
         if user.tipo_usuario == TipoUsuario.AGENTE.value:
-            prospectos = db.query(models.Prospecto).filter(
+            prospectos = db.query(models.Prospecto).options(
+                joinedload(models.Prospecto.agente_asignado),
+                joinedload(models.Prospecto.medio_ingreso)
+            ).filter(
                 models.Prospecto.agente_asignado_id == user.id
             ).all()
         else:
-            prospectos = db.query(models.Prospecto).all()
+            prospectos = db.query(models.Prospecto).options(
+                joinedload(models.Prospecto.agente_asignado),
+                joinedload(models.Prospecto.medio_ingreso)
+            ).all()
         
         # Convertir a DataFrame
         data = []
@@ -3965,7 +3971,11 @@ async def exportar_prospectos(
                 pass
         
         # Ordenar y obtener resultados
-        prospectos = query.order_by(models.Prospecto.fecha_registro.desc()).limit(10000).all()
+        prospectos = query.options(
+            joinedload(models.Prospecto.agente_asignado),
+            joinedload(models.Prospecto.medio_ingreso),
+            joinedload(models.Prospecto.interacciones)
+        ).order_by(models.Prospecto.fecha_registro.desc()).limit(10000).all()
         
         # Generar Excel
         excel_file = generar_excel_prospectos(prospectos)
@@ -4255,7 +4265,11 @@ async def exportar_clientes_ganados(
                 pass
         
         # Obtener clientes ganados
-        clientes = query.order_by(models.Prospecto.fecha_compra.desc()).all()
+        clientes = query.options(
+            joinedload(models.Prospecto.agente_asignado),
+            joinedload(models.Prospecto.medio_ingreso),
+            joinedload(models.Prospecto.interacciones)
+        ).order_by(models.Prospecto.fecha_compra.desc()).all()
         
         # Generar Excel
         excel_file = generar_excel_prospectos(clientes)
