@@ -3449,13 +3449,13 @@ async def buscar_prospecto_por_id(
     try:
         prospecto = None
         
-        # Buscar por ID de Cliente (formato: CL-YYYYMMDD-XXXX)
+        # Buscar por ID de Cliente (formato: CL-YYYYMMDD-0000)
         if id.startswith('CL-'):
             prospecto = db.query(models.Prospecto).filter(
                 models.Prospecto.id_cliente == id
             ).first()
         
-        # Buscar por ID de Cotización (formato: COT-YYYYMMDD-XXXX)
+        # Buscar por ID de Cotización (formato: COT-YYYYMMDD-0000)
         elif id.startswith('COT-'):
             # Buscar en EstadisticaCotizacion
             cotizacion = db.query(models.EstadisticaCotizacion).filter(
